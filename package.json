@@ -1,0 +1,26 @@
+{
+  "name": "nestjs-api-scanner",
+  "version": "1.0.0",
+  "description": "A TypeScript app that scans NestJS APIs and builds execution path graphs",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "ts-node src/index.ts",
+    "serve": "http-server dist/web -p 3000 -o",
+    "scan": "npm run build && npm run start"
+  },
+  "keywords": ["nestjs", "typescript", "ast", "graph", "visualization"],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "typescript": "^5.2.2",
+    "ts-node": "^10.9.1",
+    "@types/node": "^20.8.0",
+    "glob": "^10.3.10",
+    "@types/glob": "^8.1.0"
+  },
+  "devDependencies": {
+    "http-server": "^14.1.1"
+  }
+}
