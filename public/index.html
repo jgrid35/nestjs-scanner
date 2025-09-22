@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NestJS API Graph Scanner</title>
+    <script src="https://unpkg.com/vis-network/dist/vis-network.min.js"></script>
+    <style>
+        body { 
+            font-family: Arial, sans-serif; 
+            margin: 0; 
+            padding: 0; 
+            display: flex; 
+            flex-direction: column; 
+            height: 100vh; 
+        }
+        .header { 
+            background: #333; 
+            color: white; 
+            padding: 10px 20px; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+        }
+        .controls { 
+            display: flex; 
+            align-items: center; 
+            gap: 15px; 
+        }
+        .status { 
+            font-size: 14px; 
+            opacity: 0.8; 
+        }
+        .button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        .button:hover {
+            background: #45a049;
+        }
+        .button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .secondary {
+            background: #2196F3;
+        }
+        .secondary:hover {
+            background: #1976D2;
+        }
+        .danger {
+            background: #f44336;
+        }
+        .danger:hover {
+            background: #d32f2f;
+        }
+        .loading {
+            opacity: 0.6;
+        }
+        #graph { 
+            flex: 1; 
+            border: 1px solid #ddd; 
+            position: relative;
+            width: 100%;
+            min-height: 600px;
+            overflow: hidden;
+        }
+        .error {
+            background: #ffebee;
+            color: #c62828;
+            padding: 10px;
+            margin: 10px;
+            border-left: 4px solid #f44336;
+            border-radius: 4px;
+        }
+        .success {
+            background: #e8f5e8;
+            color: #2e7d32;
+            padding: 10px;
+            margin: 10px;
+            border-left: 4px solid #4caf50;
+            border-radius: 4px;
+        }
+        .message {
+            padding: 10px;
+            margin: 10px;
+            border-radius: 4px;
+        }
+        .zoom-controls {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            z-index: 1000;
+        }
+        .zoom-btn {
+            width: 30px;
+            height: 30px;
+            background: #333;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .zoom-btn:hover {
+            background: #555;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <h1 style="margin: 0; font-size: 24px;">🕸️ NestJS API Graph Scanner</h1>
+            <div class="status" id="status">⚡ Connecting to server...</div>
+        </div>
+        <div class="controls">
+            <button class="button" onclick="performScan()" id="scanBtn">🔍 Scan Project</button>
+            <button class="button secondary" onclick="loadGraph()" id="loadBtn">📊 Load Graph</button>
+            <button class="button secondary" onclick="reloadConfig()" id="configBtn">⚙️ Reload Config</button>
+        </div>
+    </div>
+    
+    <div id="messages"></div>
+    
+    <div id="graph" style="position: relative;">
+        <div class="zoom-controls">
+            <button class="zoom-btn" onclick="zoomIn()" title="Zoom In">+</button>
+            <button class="zoom-btn" onclick="zoomOut()" title="Zoom Out">−</button>
+            <button class="zoom-btn" onclick="fitGraph()" title="Fit All">⌂</button>
+        </div>
+    </div>
+
+    <script>
+        let network = null;
+        let nodes = null;
+        let edges = null;
+        let ws = null;
+        let reconnectAttempts = 0;
+        const maxReconnectAttempts = 5;
+        
+        // Initialize when DOM is loaded
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('🔍 DOM loaded');
+            setupWebSocket();
+            loadGraph();
+        });
+
+        function setupWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}`;
+            
+            console.log('🔌 Connecting to WebSocket:', wsUrl);
+            ws = new WebSocket(wsUrl);
+            
+            ws.onopen = function() {
+                console.log('🔌 WebSocket connected');
+                updateStatus('🔌 Connected to server');
+                reconnectAttempts = 0;
+            };
+            
+            ws.onmessage = function(event) {
+                try {
+                    const data = JSON.parse(event.data);
+                    console.log('📨 Received message:', data);
+                    
+                    if (data.type === 'graphUpdate') {
+                        showSuccess('🔄 Graph data updated automatically');
+                        renderGraph(data.graphData);
+                    } else if (data.type === 'scanComplete') {
+                        showSuccess('✅ Scan completed successfully');
+                        updateStatus('✅ Scan completed');
+                    } else if (data.type === 'error') {
+                        showError('❌ Server error: ' + data.message);
+                        updateStatus('❌ Server error');
+                    }
+                } catch (error) {
+                    console.error('Failed to parse WebSocket message:', error);
+                }
+            };
+            
+            ws.onclose = function() {
+                console.log('🔌 WebSocket disconnected');
+                updateStatus('🔌 Disconnected from server');
+                
+                // Attempt to reconnect
+                if (reconnectAttempts < maxReconnectAttempts) {
+                    reconnectAttempts++;
+                    console.log(`🔄 Attempting to reconnect (${reconnectAttempts}/${maxReconnectAttempts})...`);
+                    setTimeout(setupWebSocket, 2000 * reconnectAttempts);
+                } else {
+                    updateStatus('❌ Connection failed - refresh page to retry');
+                }
+            };
+            
+            ws.onerror = function(error) {
+                console.error('🔌 WebSocket error:', error);
+                updateStatus('❌ Connection error');
+            };
+        }
+
+        function updateStatus(message) {
+            document.getElementById('status').textContent = message;
+        }
+
+        function showError(message) {
+            const messagesContainer = document.getElementById('messages');
+            messagesContainer.innerHTML = `<div class="message error">${message}</div>`;
+            setTimeout(() => messagesContainer.innerHTML = '', 5000);
+        }
+
+        function showSuccess(message) {
+            const messagesContainer = document.getElementById('messages');
+            messagesContainer.innerHTML = `<div class="message success">${message}</div>`;
+            setTimeout(() => messagesContainer.innerHTML = '', 3000);
+        }
+
+        function setLoading(isLoading) {
+            const buttons = ['scanBtn', 'loadBtn', 'configBtn'];
+            buttons.forEach(id => {
+                const btn = document.getElementById(id);
+                if (btn) {
+                    btn.disabled = isLoading;
+                    btn.classList.toggle('loading', isLoading);
+                }
+            });
+        }
+
+        async function performScan() {
+            console.log('🔍 Starting scan...');
+            setLoading(true);
+            updateStatus('🔍 Scanning project...');
+            
+            try {
+                const response = await fetch('/api/scan', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const result = await response.json();
+                console.log('✅ Scan completed:', result);
+                showSuccess('✅ Scan completed successfully!');
+                updateStatus('✅ Scan completed');
+                
+                // Load the updated graph
+                await loadGraph();
+                
+            } catch (error) {
+                console.error('Scan error:', error);
+                showError('Failed to scan project: ' + error.message);
+                updateStatus('❌ Scan failed');
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        async function loadGraph() {
+            console.log('📊 Loading graph data...');
+            setLoading(true);
+            updateStatus('📊 Loading graph data...');
+            
+            try {
+                const response = await fetch('/api/graph-data');
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const result = await response.json();
+                console.log('📊 API Response:', result);
+                
+                // Extract graph data from the response
+                const graphData = result.success ? result.data : result;
+                
+                if (!graphData || !graphData.nodes || graphData.nodes.length === 0) {
+                    showError('No graph data found. Please scan the project first.');
+                    updateStatus('❌ No data');
+                    return;
+                }
+                
+                renderGraph(graphData);
+                showSuccess(`✅ Graph loaded: ${graphData.nodes.length} nodes, ${graphData.edges.length} connections`);
+                updateStatus('✅ Graph loaded');
+                
+            } catch (error) {
+                console.error('Load error:', error);
+                showError('Failed to load graph data: ' + error.message);
+                updateStatus('❌ Load failed');
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        function renderGraph(graphData) {
+            const container = document.getElementById('graph');
+            
+            // Force stable container dimensions
+            container.style.width = '100%';
+            container.style.height = container.offsetHeight + 'px';
+            
+            // Convert graph data to vis.js format
+            const newNodes = graphData.nodes.map(node => {
+                const visNode = {
+                    id: node.id,
+                    label: node.label || 'NO LABEL',
+                    color: {
+                        background: getNodeColor(node.type),
+                        border: '#2B7CE9'
+                    },
+                    shape: getNodeShape(node.type),
+                    title: `${node.className || ''} - ${node.methodName || node.label}`,
+                    font: {
+                        size: 14,
+                        color: '#000000'
+                    }
+                };
+                return visNode;
+            });
+
+            const newEdges = graphData.edges.map(edge => ({
+                id: `${edge.from}-${edge.to}`,
+                from: edge.from,
+                to: edge.to,
+                arrows: 'to',
+                color: { color: '#848484', highlight: '#848484' },
+                width: 2,
+                smooth: { type: 'cubicBezier', forceDirection: 'vertical', roundness: 0.4 }
+            }));
+
+            nodes = new vis.DataSet(newNodes);
+            edges = new vis.DataSet(newEdges);
+            
+            console.log('🔍 Debug: Created', nodes.get().length, 'nodes and', edges.get().length, 'edges');
+
+            const data = { nodes: nodes, edges: edges };
+
+            const options = {
+                layout: {
+                    hierarchical: {
+                        enabled: true,
+                        direction: 'UD',
+                        sortMethod: 'directed',
+                        shakeTowards: 'roots',
+                        levelSeparation: 120,
+                        nodeSpacing: 150,
+                        treeSpacing: 200,
+                        blockShifting: true,
+                        edgeMinimization: true,
+                        parentCentralization: true
+                    }
+                },
+                physics: {
+                    enabled: false  // Completely disabled for stable layout
+                },
+                interaction: {
+                    dragNodes: true,
+                    dragView: true,
+                    zoomView: true,
+                    hover: true,
+                    zoomSpeed: 1,
+                    navigationButtons: true
+                },
+                nodes: {
+                    shape: 'dot',
+                    size: 25,
+                    font: {
+                        size: 14,
+                        face: 'arial'
+                    },
+                    borderWidth: 2,
+                    shadow: true
+                },
+                edges: {
+                    width: 2,
+                    shadow: true,
+                    smooth: { 
+                        type: 'cubicBezier', 
+                        forceDirection: 'vertical', 
+                        roundness: 0.4 
+                    }
+                }
+            };
+
+            // Create or update the network with a small delay
+            if (network) {
+                network.destroy();
+            }
+            
+            setTimeout(() => {
+                network = new vis.Network(container, data, options);
+                
+                // Add click event listener for basic node info
+                network.on("click", function(params) {
+                    if (params.nodes.length > 0) {
+                        const nodeId = params.nodes[0];
+                        const node = nodes.get(nodeId);
+                        console.log('👆 Node clicked:', node);
+                        showSuccess(`Clicked: ${node.label || nodeId}`);
+                    }
+                });
+
+                console.log('🎨 Graph rendered successfully');
+            }, 100);
+        }
+
+        function getNodeColor(type) {
+            const colors = {
+                'controller': '#4CAF50',
+                'service': '#2196F3', 
+                'endpoint': '#FF9800',
+                'guard': '#9C27B0',
+                'interceptor': '#E91E63',
+                'filter': '#795548',
+                'pipe': '#607D8B',
+                'module': '#FFC107'
+            };
+            return colors[type] || '#757575';
+        }
+
+        function getNodeShape(type) {
+            const shapes = {
+                'controller': 'box',
+                'service': 'ellipse',
+                'endpoint': 'diamond',
+                'guard': 'triangle',
+                'interceptor': 'star',
+                'filter': 'triangleDown',
+                'pipe': 'square',
+                'module': 'hexagon'
+            };
+            return shapes[type] || 'dot';
+        }
+
+        async function reloadConfig() {
+            console.log('⚙️ Reloading configuration...');
+            setLoading(true);
+            updateStatus('⚙️ Reloading configuration...');
+            
+            try {
+                const response = await fetch('/api/config/reload', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const result = await response.json();
+                console.log('✅ Config reloaded:', result);
+                showSuccess('✅ Configuration reloaded successfully!');
+                updateStatus('✅ Config reloaded');
+                
+            } catch (error) {
+                console.error('Config reload error:', error);
+                showError('Failed to reload configuration: ' + error.message);
+                updateStatus('❌ Config reload failed');
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        // Zoom functions
+        function zoomIn() {
+            if (network) {
+                const scale = network.getScale();
+                network.moveTo({ scale: scale * 1.2 });
+            }
+        }
+
+        function zoomOut() {
+            if (network) {
+                const scale = network.getScale();
+                network.moveTo({ scale: scale * 0.8 });
+            }
+        }
+
+        function fitGraph() {
+            if (network) {
+                network.fit();
+            }
+        }
+    </script>
+</body>
+</html>

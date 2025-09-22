@@ -57,7 +57,7 @@ export class GraphAnalyzer {
       controller.methods.forEach(method => {
         nodes.push({
           id: `method-${controller.name}-${method.name}`,
-          label: `${method.name}()`,
+          label: `${controller.name}\n${method.name}()`,
           type: 'method',
           className: controller.name,
           methodName: method.name,
@@ -84,7 +84,7 @@ export class GraphAnalyzer {
       service.methods.forEach(method => {
         nodes.push({
           id: `method-${service.name}-${method.name}`,
-          label: `${method.name}()`,
+          label: `${service.name}\n${method.name}()`,
           type: 'method',
           className: service.name,
           methodName: method.name,
@@ -98,12 +98,16 @@ export class GraphAnalyzer {
     this.controllers.forEach(controller => {
       controller.methods.forEach(method => {
         const endpoint = this.buildEndpointPath(controller.path, method.path);
+        const sanitizedPath = endpoint.replace(/[^a-zA-Z0-9]/g, '-') || 'root';
+        const endpointId = `endpoint-${method.httpMethod}-${sanitizedPath}-${controller.name}-${method.name}`;
+        
         nodes.push({
-          id: `endpoint-${method.httpMethod}-${endpoint.replace(/[^a-zA-Z0-9]/g, '-')}`,
-          label: `${method.httpMethod} ${endpoint}`,
+          id: endpointId,
+          label: `${method.httpMethod} ${endpoint}\n(${controller.name})`,
           type: 'endpoint',
           httpMethod: method.httpMethod,
-          path: endpoint
+          path: endpoint,
+          controllerName: controller.name
         });
       });
     });
@@ -114,7 +118,8 @@ export class GraphAnalyzer {
     this.controllers.forEach(controller => {
       controller.methods.forEach(method => {
         const endpoint = this.buildEndpointPath(controller.path, method.path);
-        const endpointId = `endpoint-${method.httpMethod}-${endpoint.replace(/[^a-zA-Z0-9]/g, '-')}`;
+        const sanitizedPath = endpoint.replace(/[^a-zA-Z0-9]/g, '-') || 'root';
+        const endpointId = `endpoint-${method.httpMethod}-${sanitizedPath}-${controller.name}-${method.name}`;
         const methodId = `method-${controller.name}-${method.name}`;
         
         edges.push({

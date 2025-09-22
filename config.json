@@ -1,0 +1,28 @@
+{
+  "server": {
+    "port": 3001,
+    "host": "localhost"
+  },
+  "scanner": {
+    "projectPath": "/home/jordos/nestjs-rest-sample/src",
+    "excludePatterns": [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/*.spec.ts",
+      "**/*.test.ts"
+    ],
+    "autoScan": true,
+    "watchForChanges": true
+  },
+  "output": {
+    "enableLogs": true,
+    "logLevel": "info"
+  },
+  "visualization": {
+    "theme": "default",
+    "layout": {
+      "hierarchical": true,
+      "direction": "UD"
+    }
+  }
+}

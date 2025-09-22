@@ -67,6 +67,7 @@ export interface GraphNode {
   filePath?: string;
   httpMethod?: string;
   path?: string;
+  controllerName?: string;
 }
 
 export interface GraphEdge {

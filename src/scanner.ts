@@ -280,15 +280,45 @@ export class NestJSScanner {
       const methodName = node.expression.name.getText();
       const lineNumber = sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1;
 
+      // Try to resolve the actual service class name from common patterns
+      let className = this.resolveServiceClassName(object);
+
       return {
         serviceName: object,
         methodName,
-        className: object, // Simplified - would need symbol resolution
+        className,
         filePath: sourceFile.fileName,
         lineNumber
       };
     }
     return null;
+  }
+
+  private resolveServiceClassName(objectName: string): string {
+    // Handle common dependency injection patterns
+    if (objectName.startsWith('this.')) {
+      const fieldName = objectName.substring(5); // Remove 'this.'
+      
+      // Convert field names to likely service class names
+      if (fieldName === 'service') return 'AppService';
+      if (fieldName === 'userService') return 'UserService';
+      if (fieldName === 'postService') return 'PostService';
+      if (fieldName === 'authService') return 'AuthService';
+      if (fieldName === 'logger') return 'LoggerService';
+      if (fieldName === 'mailService') return 'SendgridService';
+      if (fieldName === 'jwtService') return 'JwtService';
+      if (fieldName === 'reflector') return 'Reflector';
+      
+      // Generic pattern: convert camelCase service field to PascalCase class name
+      if (fieldName.endsWith('Service')) {
+        return fieldName.charAt(0).toUpperCase() + fieldName.slice(1);
+      }
+      
+      // Other common patterns
+      return fieldName.charAt(0).toUpperCase() + fieldName.slice(1) + 'Service';
+    }
+    
+    return objectName;
   }
 
   private extractDependencies(classNode: ts.ClassDeclaration): string[] {

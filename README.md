@@ -1,15 +1,16 @@
-# NestJS API Scanner
+# NestJS API Scanner 🔍
 
-A TypeScript application that scans NestJS API source code using the TypeScript Compiler API and builds interactive visual graphs showing execution paths through controllers and services.
+A dynamic TypeScript application that scans NestJS API source code using the TypeScript Compiler API and provides a real-time interactive web visualization showing execution paths through controllers and services.
 
 ## 🚀 Features
 
-- **AST Analysis**: Uses TypeScript Compiler API to parse NestJS source files
-- **Controller Detection**: Automatically identifies `@Controller` decorated classes
-- **Service Discovery**: Finds `@Injectable` decorated services and their dependencies  
-- **Execution Path Mapping**: Traces method calls from API endpoints through services
-- **Interactive Visualization**: Web-based graph visualization with filtering and layout options
-- **Dependency Tracking**: Shows relationships between controllers, services, and methods
+- **🔄 Real-Time Server**: Express.js server with WebSocket support for live updates
+- **📁 File Watching**: Automatic project rescanning when files change  
+- **🎯 AST Analysis**: Uses TypeScript Compiler API to parse NestJS source files
+- **🎮 Interactive Graph**: Dynamic web visualization with zoom, pan, and filtering
+- **📊 Multi-Node Types**: Controllers, services, methods, and API endpoints
+- **🔗 Execution Paths**: Complete API call chain tracing from endpoints to services
+- **⚙️ Configuration**: JSON-based configuration for flexible project scanning
 
 ## 📦 Installation
 
@@ -27,71 +28,84 @@ npm run build
 
 ## 🏃‍♂️ Quick Start
 
-### 1. Scan a NestJS Project
+### 1. Configure the Scanner
 
-```bash
-# Scan the source directory and generate visualization
-npm run scan [source-directory] [output-directory]
+Edit `config.json` to point to your NestJS project:
 
-# Example: Scan a NestJS app
-npm run scan ./my-nestjs-app/src ./output
-
-# Use defaults (./src and ./dist/web)
-npm run scan
+```json
+{
+  "server": {
+    "port": 3001,
+    "host": "localhost"
+  },
+  "scanner": {
+    "projectPath": "/path/to/your/nestjs-project/src",
+    "excludePatterns": ["**/*.spec.ts", "**/*.test.ts", "**/node_modules/**"],
+    "autoScan": true,
+    "watchForChanges": true
+  }
+}
 ```
 
-### 2. View the Results
+### 2. Start the Scanner Server
 
 ```bash
-# Start HTTP server and open visualization
-npm run serve
+# Start the development server with file watching
+npm run dev
 
-# Or manually open the generated HTML file
-open dist/web/index.html
+# Or start the production server
+npm start
 ```
 
-## 📊 Graph Visualization
+### 3. View the Interactive Graph
 
-The generated visualization includes:
+Open your browser and navigate to:
+```
+http://localhost:3001
+```
 
-### Node Types
+## 🌐 Web Interface
+
+The web interface provides:
+
+### 🎛️ Controls
+- **🔄 Scan Project**: Trigger manual project rescan
+- **📊 Refresh Graph**: Reload graph data
+- **🎯 Fit to Screen**: Auto-fit the graph view
+- **🔍+ / 🔍-**: Manual zoom controls
+
+### 📊 Graph Visualization
+
+#### Node Types & Shapes
 - 🔶 **Endpoints** (Diamond) - API routes like `GET /users`
 - 📦 **Controllers** (Rectangle) - NestJS controller classes  
 - ⚙️ **Services** (Ellipse) - Injectable service classes
 - 🔘 **Methods** (Dot) - Individual class methods
 
-### Interactive Features
+#### Color Coding
+- 🔴 **Red** - HTTP Endpoints
+- 🟢 **Teal** - Controllers
+- 🔵 **Blue** - Services  
+- 🟢 **Light Green** - Methods
+- 🟡 **Yellow** - External Services
+
+#### Interactive Features
+- **Real-time updates** via WebSocket when files change
 - **Click nodes** to view detailed information
-- **Filter by type** using checkboxes
-- **Change layouts**: Hierarchical, Force-directed, Circular
-- **Toggle physics** for dynamic positioning
-- **Reset view** to fit all nodes
+- **Hover tooltips** with class and method names
+- **Zoom & Pan** with mouse wheel and drag
+- **Auto-layout** with hierarchical positioning
 
-## 🔧 Usage Examples
+## 🔧 API Endpoints
 
-### Basic Usage
+The server exposes several REST endpoints:
+
 ```bash
-# Scan current project
-npm run dev ./src
-
-# Scan external NestJS project  
-npm run scan /path/to/nestjs-app/src ./graphs
-```
-
-### Programmatic Usage
-```typescript
-import { NestJSScanner } from './src/scanner';
-import { GraphAnalyzer } from './src/graph-analyzer';
-
-async function scanProject() {
-  const scanner = new NestJSScanner('./src');
-  const { controllers, services } = await scanner.scan();
-  
-  const analyzer = new GraphAnalyzer(controllers, services);
-  const apiGraph = analyzer.buildAPIGraph();
-  
-  console.log(`Found ${apiGraph.executionPaths.length} execution paths`);
-}
+GET  /api/status        # Server status and statistics
+POST /api/scan          # Trigger new project scan
+GET  /api/graph-data    # Get current graph data
+GET  /api/config        # Get current configuration
+POST /api/config/reload # Reload configuration from file
 ```
 
 ## 📁 Project Structure
@@ -99,34 +113,22 @@ async function scanProject() {
 ```
 nestjs-scanner/
 ├── src/
-│   ├── index.ts          # Main application entry point
+│   ├── app.ts            # Main application entry point
+│   ├── server.ts         # Express server with WebSocket
+│   ├── config.ts         # Configuration loader
 │   ├── scanner.ts        # TypeScript AST scanner  
 │   ├── graph-analyzer.ts # Graph analysis and path building
 │   └── types.ts          # TypeScript interfaces
-├── dist/
-│   └── web/              # Generated visualization files
-│       ├── index.html    # Interactive graph viewer
-│       └── api-graph.json # Raw graph data
-└── sample-nestjs-app/    # Example NestJS application
+├── public/
+│   └── index.html        # Interactive web client
+├── config.json           # Server and scanner configuration
+└── dist/                 # Compiled JavaScript output
 ```
 
 ## 🎯 Supported NestJS Patterns
 
 ### Controllers
-- `@Controller()` decorator detection
-- HTTP method decorators (`@Get`, `@Post`, etc.)
-- Route parameters (`@Param`, `@Body`, etc.)
-- Method call tracking
-
-### Services  
-- `@Injectable()` decorator detection
-- Constructor dependency injection
-- Method call chains
-- Cross-service dependencies
-
-### Example Detected Patterns
 ```typescript
-// Controller
 @Controller('users')
 export class UserController {
   constructor(private userService: UserService) {}
@@ -136,8 +138,10 @@ export class UserController {
     return this.userService.findById(+id);
   }
 }
+```
 
-// Service
+### Services  
+```typescript
 @Injectable()
 export class UserService {
   constructor(private dbService: DatabaseService) {}
@@ -148,77 +152,77 @@ export class UserService {
 }
 ```
 
-This would generate the path: `GET /users/:id → UserController.findOne() → UserService.findById() → DatabaseService.findUser()`
+### Generated Execution Path
+```
+GET /users/:id → UserController.findOne() → UserService.findById() → DatabaseService.findUser()
+```
 
-## 📋 Output Files
+## ⚙️ Configuration Options
 
-### api-graph.json
-Raw JSON data containing:
-- **nodes**: All controllers, services, methods, and endpoints
-- **edges**: Relationships between nodes
-- **executionPaths**: Complete API call chains
+### Scanner Configuration
+- `projectPath`: Root path of the NestJS project to scan
+- `excludePatterns`: Glob patterns for files to ignore
+- `autoScan`: Automatically scan on server start
+- `watchForChanges`: Enable file watching for real-time updates
 
-### index.html
-Interactive visualization featuring:
-- Vis.js network graph
-- Node filtering controls  
-- Layout selection
-- Detailed node information
-- Execution path summary
+### Server Configuration  
+- `port`: HTTP server port (default: 3001)
+- `host`: Server host address (default: localhost)
 
-## ⚙️ Configuration
+## 🔄 Real-Time Features
 
-### TypeScript Compiler Options
-The scanner respects your project's `tsconfig.json` for:
-- Module resolution
-- Path mapping
-- Compilation options
-- File inclusion/exclusion
+### File Watching
+The scanner automatically detects changes to `.ts` files and:
+1. **Rescans** the project structure
+2. **Rebuilds** the execution graph  
+3. **Broadcasts** updates via WebSocket
+4. **Refreshes** the web visualization
 
-### Customization
-Modify the scanner behavior by editing:
-- `scanner.ts` - AST analysis logic
-- `graph-analyzer.ts` - Graph building rules  
-- `index.html` - Visualization appearance
+### WebSocket Events
+- **Connection**: Client connects for real-time updates
+- **Graph Updates**: New graph data pushed to all connected clients  
+- **Status Changes**: Scanner state notifications
 
 ## 🐛 Troubleshooting
 
 ### Common Issues
 
-**"Cannot find module" errors**
-- Ensure your NestJS project has proper `tsconfig.json`
-- Check that all imports are resolvable
-- The scanner analyzes code structure, not runtime behavior
+**Server won't start**
+- Check if port 3001 is available
+- Verify `config.json` syntax is valid
+- Ensure project path in config exists
 
-**Empty graph generated**
-- Verify source directory contains `.ts` files
+**Empty or missing graph**
+- Verify `projectPath` points to NestJS source directory
 - Check that files use NestJS decorators (`@Controller`, `@Injectable`)
-- Ensure TypeScript compilation succeeds
+- Look for scanner errors in server console output
 
-**Missing execution paths**
-- Complex method calls may not be detected
-- Dynamic imports and indirect calls need manual analysis
-- Cross-module dependencies require proper import paths
+**WebSocket connection issues**  
+- Ensure server is running and accessible
+- Check browser console for connection errors
+- Verify no firewall blocking WebSocket connections
 
-### Debug Tips
+### Debug Mode
 ```bash
 # Enable verbose logging
-DEBUG=* npm run scan
+DEBUG=* npm run dev
 
-# Check generated graph data
-cat dist/web/api-graph.json | jq '.executionPaths'
+# Check server status
+curl http://localhost:3001/api/status
 
-# Validate TypeScript compilation
-npx tsc --noEmit --project /path/to/nestjs-app
+# Inspect graph data
+curl http://localhost:3001/api/graph-data | jq '.'
 ```
 
 ## 🔮 Future Enhancements
 
-- **Guards & Interceptors**: Detect and visualize middleware
-- **Module Analysis**: Show module boundaries and imports  
-- **Database Queries**: Track repository patterns and queries
-- **Performance Metrics**: Estimate execution complexity
-- **Export Formats**: Support for PlantUML, Mermaid, GraphML
+- **🛡️ Guards & Interceptors**: Detect and visualize middleware layers
+- **📦 Module Analysis**: Show module boundaries and imports  
+- **🗄️ Database Integration**: Track repository patterns and queries
+- **📈 Performance Metrics**: Analyze execution complexity
+- **📤 Export Formats**: Support for PlantUML, Mermaid, GraphML
+- **🎨 Theming**: Customizable color schemes and layouts
+- **🔍 Search & Filtering**: Advanced node and path filtering
 
 ## 🤝 Contributing
 
@@ -228,16 +232,36 @@ npx tsc --noEmit --project /path/to/nestjs-app
 4. Push to the branch (`git push origin feature/amazing-feature`)
 5. Open a Pull Request
 
+## 🏗️ Development
+
+```bash
+# Development with file watching
+npm run dev
+
+# Build TypeScript
+npm run build  
+
+# Production start
+npm start
+
+# Clean build artifacts
+npm run clean
+```
+
 ## 📄 License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ## 🙏 Acknowledgments
 
-- [TypeScript Compiler API](https://github.com/Microsoft/TypeScript/wiki/Using-the-Compiler-API)
-- [Vis.js Network](https://visjs.github.io/vis-network/)
-- [NestJS Framework](https://nestjs.com/)
+- [TypeScript Compiler API](https://github.com/Microsoft/TypeScript/wiki/Using-the-Compiler-API) - AST parsing capabilities
+- [Vis.js Network](https://visjs.github.io/vis-network/) - Interactive graph visualization
+- [NestJS Framework](https://nestjs.com/) - The framework this tool analyzes
+- [Express.js](https://expressjs.com/) - Web server framework
+- [WebSocket](https://developer.mozilla.org/en-US/docs/Web/API/WebSocket) - Real-time communication
 
 ---
 
 **Happy API Mapping! 🗺️✨**
+
+*Transform your NestJS codebase into beautiful, interactive visualizations with real-time updates!*
